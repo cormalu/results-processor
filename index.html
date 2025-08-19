@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Survey Decoder (58al)</title>
+    <style>
+        #input58al, #decodedOutput {
+            font-family: monospace;
+            white-space: pre;
+        }
+        #decodedOutput {
+            margin-top: 20px;
+        }
+        .group, .category {
+            margin-bottom: 10px;
+        }
+        .category {
+            margin-left: 20px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Survey Decoder (58al)</h1>
+    <label for="input58al">Input 64-char 58al (may include spaces, periods, etc.):</label><br>
+    <textarea id="input58al" rows="4" cols="66"></textarea><br>
+    <button onclick="decodeSurvey()">Decode</button><br>
+    <div id="decodedOutput"></div>
+
+    <script>
+        const DIGITS = "23456789ABCDEFGHIJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+        const BASE = BigInt(58);
+        const SURVEY_LENGTH = 232;
+
+        if (DIGITS.length !== 58) alert('Invalid alphabet: must be 58 characters.');
+
+        const QUESTIONS = [
+            { question: "People have not been there to help me handle my feelings.", opposite: "People have always been there to help me handle my feelings.", category: "ed" },
+            { question: "I have not gotten enough love and attention.", opposite: "I have gotten enough love and attention.", category: "ed" },
+            { question: "Mostly, I have not had someone to depend on for advice and help with how I feel.", opposite: "Mostly, I have had someone to depend on for advice and help with how I feel.", category: "ed" },
+            { question: "I have mostly not had someone to look after me, share themself with me, or care deeply about what happens to me.", opposite: "I have mostly had someone to look after me, share themself with me, or care deeply about what happens to me.", category: "ed" },
+            { question: "I have not or rarely had someone who wanted to get close to me and spend a lot of time with me.", opposite: "I have usually had someone who wanted to get close to me and spend a lot of time with me.", category: "ed" },
+            { question: "People have mostly not been there to give me warmth and kindness.", opposite: "People have mostly been there to give me warmth and kindness.", category: "ed" },
+            { question: "For much of my life, I have not felt that I am special to someone.", opposite: "For much of my life, I have mostly felt that I am special to someone.", category: "ed" },
+            { question: "I have usually not had someone who really listens to me or is tuned into my true needs and feelings.", opposite: "I have usually had someone who really listens to me and is tuned into my true needs and feelings.", category: "ed" },
+            { question: "I have rarely had a strong person to give me advice or direction when I need it.", opposite: "I have usually had a strong person to give me advice or direction when I need it.", category: "ed" },
+            { question: "I worry that the people I love will die soon, even though there is little medical reason for me to worry.", opposite: "I don't tend to worry or think much about the fact that the people I love will die at some time.", category: "ab" },
+            { question: "I find myself clinging to people I am close to, because I am afraid they will leave me.", opposite: "I am pretty secure with the people I am close to, I never think about them leaving me.", category: "ab" },
+            { question: "I worry that people I feel close to will leave me or abandon me.", opposite: "I never worry that people I feel close to will leave me or abandon me.", category: "ab" },
+            { question: "I feel that I lack a stable base of support from someone who cares about me.", opposite: "I feel that I have a stable base of support from someone who cares about me.", category: "ab" },
+            { question: "I do not feel that important relationships will last; I expect them to end.", opposite: "I generally feel that important relationships will last.", category: "ab" },
+            { question: "I feel addicted to partners who cannot be there for me in a committed way.", opposite: "I tend to find partners who can be there for me in a committed way.", category: "ab" },
+            { question: "In the end, I will be alone.", opposite: "In the end, I will have people around me.", category: "ab" },
+            { question: "When I feel someone I care for pulling away from me, I can do crazy things.", opposite: "When I feel someone I care for pulling away from me, I can handle it fine.", category: "ab" },
+            { question: "Sometimes I am so worried about people leaving me that I drive them away.", opposite: "When I am worried about people leaving me, I can give them the space they need.", category: "ab" },
+            { question: "I become upset when someone leaves me alone, even for a short period of time.", opposite: "I am quite happy when someone leaves me alone, even for a longer periods of time.", category: "ab" },
+            { question: "I cannot count on people who I should be able to rely on to be there when I need them.", opposite: "I can count on people who I should be able to rely on to be there when I need them.", category: "ab" },
+            { question: "I cannot let myself get really close to other people, because I cannot be sure they will always be there.", opposite: "When I let myself get really close to other people, it is because I can usually judge that they will be there when I need them.", category: "ab" },
+            { question: "It seems that the important people in my life are always coming and going.", opposite: "It seems that the important people in my life are stable fixtures.", category: "ab" },
+            { question: "I worry a lot that the people I love will find someone else they prefer and leave me.", opposite: "I never think that the people I love might find someone else they prefer or leave me.", category: "ab" },
+            { question: "People close to me have been unpredictable: one moment they are nice to me, the next they are angry, upset, selfish or fighting.", opposite: "People close to me have been predictable: they have had stable tempraments, seldom angry, upset, selfish or fighting.", category: "ab" },
+            { question: "I need other people so much that I worry about losing them.", opposite: "I am pretty self-reliant. I never worry about losing anyone.", category: "ab" },
+            { question: "I cannot be myself or express what I really feel, or people will leave me.", opposite: "I am happy expressing what I really feel and confident people close to me will accept me regardless.", category: "ab" },
+            { question: "I feel that people will take advantage of me.", opposite: "I do not think that people usually will try to take advantage of me.", category: "ma" },
+            { question: "I often feel that I have to protect myself from other people.", opposite: "I seldom feel that I have to protect myself from other people.", category: "ma" },
+            { question: "I am reluctant to let my guard down in the presence of other people, or else they will plan to hurt me.", opposite: "I am happy to be open about who I am in the presence of other people, people are generally kind and accepting.", category: "ma" },
+            { question: "If someone acts nicely towards me, I assume that they must be after something.", opposite: "If someone acts nicely towards me, I assume that they are just being kind.", category: "ma" },
+            { question: "It is only a matter of time before someone betrays me.", opposite: "If someone betrays me that would be very unusual, it seldom happens.", category: "ma" },
+            { question: "Most people only think about themselves.", opposite: "Most people think about others and want to help.", category: "ma" },
+            { question: "I have a great deal of difficulty trusting people.", opposite: "I tend in general to trust people.", category: "ma" },
+            { question: "I am quite suspicious of other peoples motives.", opposite: "I am seldom suspicious of other peoples motives.", category: "ma" },
+            { question: "Other people are rarely honest; they are usually not what they appear.", opposite: "People are generally honest; they are usually what they appear to be.", category: "ma" },
+            { question: "I am usually on the lookout for peoples ulterior motives.", opposite: "I don't usually think about other peoples ulterior motives.", category: "ma" },
+            { question: "If I think someone is out to hurt me, I try to hurt him or her first.", opposite: "If I think someone is out to hurt me, I try to make up with them or avoid them.", category: "ma" },
+            { question: "People usually have to prove themselves to me before I can trust them.", opposite: "People don't have to prove themselves to me. I generally trust people until proven otherwise.", category: "ma" },
+            { question: "I set up tests for other people, to see if they are telling me the truth and are well-intentioned.", opposite: "I don't believe in setting up tests for other people, I trust that they are telling me the truth and are well-intentioned.", category: "ma" },
+            { question: "I subscribe to the belief: Control or be controlled.", opposite: "Co-operation is much more important than controlling people. I believe in working with people.", category: "ma" },
+            { question: "I get angry when I think about the ways I have been mistreated by other people during my life.", opposite: "I feel forgiveness when I think about the ways I have been mistreated by other people during my life.", category: "ma" },
+            { question: "During my life, those close to me have taken advantage of me or used me for their own purposes.", opposite: "During my life, those close to me have supported me even when it didn't suit their own purposes.", category: "ma" },
+            { question: "Important people in my life have often tried to hurt my feelings or physically, or sexually abused me.", opposite: "Important people in my life have never tried to hurt my feelings or physically, or sexually abused me.", category: "ma" },
+            { question: "I do not fit in.", opposite: "I fit in.", category: "si" },
+            { question: "I am fundamentally different from other people.", opposite: "I am pretty similar to many other people.", category: "si" },
+            { question: "I do not belong; I am a loner.", opposite: "I know where I belong; I am happy in my group.", category: "si" },
+            { question: "I feel alienated from other people.", opposite: "I seldom feel alienated from other people.", category: "si" },
+            { question: "I feel isolated and alone.", opposite: "I almost never feel isolated and alone.", category: "si" },
+            { question: "I always feel on the outside of groups.", opposite: "I usually confident within the groups I am part of.", category: "si" },
+            { question: "No one really understands me.", opposite: "Some people I am close to really understand me.", category: "si" },
+            { question: "My family was always different from the families around us.", opposite: "My family was pretty similar to the families around us.", category: "si" },
+            { question: "I sometimes feel as if I am an alien.", opposite: "I never feel as if I am an alien.", category: "si" },
+            { question: "If I disappeared tomorrow, no one would notice.", opposite: "If I disappeared tomorrow a lot of people would be affected.", category: "si" },
+            { question: "No one I desire could love me once they see my defects.", opposite: "Even with all my defects, I am confident I am a lovable person.", category: "ds" },
+            { question: "No one I desire would want to stay close to me if they knew the real me.", opposite: "Despite my deepest secrets, I am confident that someone I desire would still want to be close to me.", category: "ds" },
+            { question: "I am just born flawed and defective.", opposite: "In general people are not born flawed and defective. I was not born that way.", category: "ds" },
+            { question: "No matter how hard I try, I doubt I will be able to get a significant man or woman to respect me or feel that I am worthwhile.", opposite: "I expect I will be able to get a significant man or woman to respect me or feel that I am worthwhile.", category: "ds" },
+            { question: "I am unworthy of the love, attention, and respect of others.", opposite: "I am worthy of the love, attention, and respect of others.", category: "ds" },
+            { question: "I feel that I am not lovable.", opposite: "I feel that I am lovable.", category: "ds" },
+            { question: "I am unacceptable in very basic ways. I do not want others to see the real me.", opposite: "I am acceptable in my essence. I want others to see the real me.", category: "ds" },
+            { question: "If others found out about my basic defects, I could not face them.", opposite: "If others found out about any of my defects that’s fine with me, its part of life.", category: "ds" },
+            { question: "When people like me, I feel I am fooling them.", opposite: "When people like me I can understand why.", category: "ds" },
+            { question: "Often I find that I want to spend time with people who are very critical of me or reject me.", opposite: "I tend not to spend time with people who are very critical of me or reject me.", category: "ds" },
+            { question: "I have inner secrets that I do not want people close to me to find out.", opposite: "I do not have inner secrets that I want to hide from people close to me.", category: "ds" },
+            { question: "It is my fault that my parents could not love me enough.", opposite: "If my parents ever treated me coldly or did not love me enough, that is their responsibility not mine.", category: "ds" },
+            { question: "I do not let people know the real me.", opposite: "I try to let people know the real me.", category: "ds" },
+            { question: "One of my greatest fears is that my defects will be exposed.", opposite: "I do not worry at all that my defects will be exposed.", category: "ds" },
+            { question: "I cannot understand how anyone could love me.", opposite: "I can understand how someone could love me.", category: "ds" },
+            { question: "Almost nothing I do at work is as good as other people can do.", opposite: "Almost everything I do at work is as good as other people can do.", category: "fa" },
+            { question: "I am incompetent when it comes to achievement.", opposite: "I am pretty successful when it comes to achievement.", category: "fa" },
+            { question: "Most other people are more capable than I am at work or in other things I do.", opposite: "Most other people are not as capable as I am at work or in other things I do.", category: "fa" },
+            { question: "I am a failure.", opposite: "I am a success.", category: "fa" },
+            { question: "I am not as talented in my work as most people are at theirs.", opposite: "I am just as talented in my work as most people are at theirs.", category: "fa" },
+            { question: "I am not as intelligent as most people when it comes to work.", opposite: "I am just as intelligent as most people when it comes to work.", category: "fa" },
+            { question: "I am humiliated by my failures and inadequacies at work.", opposite: "I am unbothered by any failures or inadequacies at work.", category: "fa" },
+            { question: "I often feel embarrassed around other people, because I do not measure up to them in terms of what I have done.", opposite: "I seldom feel embarrassed around other people as a result of not measuring up to them in terms of what I have done.", category: "fa" },
+            { question: "I often compare the things I have done with others and feel that they are more successful.", opposite: "If I compare the things I have done with others, I usually feel that I am more successful.", category: "fa" },
+            { question: "I do not feel capable of getting by on my own in everyday life.", opposite: "I feel fully capable of getting by on my own in everyday life.", category: "di" },
+            { question: "I need other people to help me get by.", opposite: "I do not need other people to help me get by.", category: "di" },
+            { question: "I do not feel I can cope well by myself.", opposite: "I feel I can cope well by myself.", category: "di" },
+            { question: "I believe that other people can take care of me better than I can take care of myself.", opposite: "I believe that I can take care of myself better than other people can take care of me.", category: "di" },
+            { question: "I have trouble tackling new tasks outside of work unless I have someone to guide me.", opposite: "I have no problem tackling new tasks outside of work and seldom need anyone to guide me.", category: "di" },
+            { question: "I think of myself as a dependent person when it comes to getting through the days and weeks.", opposite: "I do not think of myself as a dependent person when it comes to getting through the days and weeks.", category: "di" },
+            { question: "I screw up everything I try, even outside of work.", opposite: "I usually succeed in most things I try, even outside of work.", category: "di" },
+            { question: "I am inept in most areas of life.", opposite: "I am competent in most areas of life.", category: "di" },
+            { question: "If I trust my own judgment in everyday situations I will make the wrong decision.", opposite: "If I trust my own judgment in everyday situations I will make the right decision.", category: "di" },
+            { question: "I lack common sense.", opposite: "I have common sense.", category: "di" },
+            { question: "My judgment cannot be relied on in everyday situations.", opposite: "My judgment can be relied on in everyday situations.", category: "di" },
+            { question: "I do not feel confident about my ability to solve everyday problems.", opposite: "I feel confident about my ability to solve everyday problems.", category: "di" },
+            { question: "I need someone I can rely on to give me advice about practical issues.", opposite: "I seldom need someone to rely on to give me advice about practical issues.", category: "di" },
+            { question: "I feel more like a child than an adult when it comes to handling the problems of everyday life.", opposite: "I feel fully adult when it comes to handling the problems of everyday life.", category: "di" },
+            { question: "I find the responsibilities of everyday life overwhelming.", opposite: "I find the responsibilities of everyday life easy to handle.", category: "di" },
+            { question: "I cannot seem to escape the feeling that something bad is about to happen.", opposite: "I almost never have the feeling that something bad is about to happen.", category: "vh" },
+            { question: "I feel that a disaster (criminal, financial, or medical) could strike at any moment.", opposite: "I don't tend to think that a disaster (criminal, financial, or medical) could strike at any moment.", category: "vh" },
+            { question: "I worry about becoming a street person or vagrant.", opposite: "I never worry about becoming a street person or vagrant.", category: "vh" },
+            { question: "I worry about being attacked.", opposite: "I never worry about being attacked.", category: "vh" },
+            { question: "I take great precautions to avoid getting sick or hurt.", opposite: "I do not take any precautions to avoid getting sick or hurt.", category: "vh" },
+            { question: "I worry that I am developing a serious illness even though nothing has been diagnosed.", opposite: "I do not worry or even think about developing a serious illness.", category: "vh" },
+            { question: "I am a fearful person.", opposite: "I am not a fearful person.", category: "vh" },
+            { question: "I worry a lot about the bad things happening in the world like crime or pollution.", opposite: "I do not worry much about the bad things happening in the world like crime or pollution.", category: "vh" },
+            { question: "I feel that I might go crazy.", opposite: "I never think that I might go crazy.", category: "vh" },
+            { question: "I often feel that I am going to have an anxiety attack.", opposite: "I never feel that I am going to have an anxiety attack.", category: "vh" },
+            { question: "I worry that I might have a heart attack or cancer even though there is little medical reason to.", opposite: "I never worry or think that I might have a heart attack or cancer until there is medical reason to.", category: "vh" },
+            { question: "I feel the world is a dangerous place.", opposite: "I feel the world is a safe place.", category: "vh" },
+            { question: "I have not been able to separate myself from my parents the way other people my age seem to.", opposite: "I have been able to separate myself from my parents, I make my own decisions.", category: "em" },
+            { question: "My parents and I tend to be overinvolved in each others lives and problems.", opposite: "My parents and I have appropriate separation from each others lives and problems.", category: "em" },
+            { question: "It is very difficult for my parents and me to keep intimate details from each other, without feeling betrayed or guilty.", opposite: "My parents and I are happy to keep our intimate details from each other, appropriate distance is healthy.", category: "em" },
+            { question: "My parents and I have to speak to each other almost every day, or else one of us feels guilty, disappointed, or alone.", opposite: "I speak to my parents regularly but if there is a gap in communication that is fine on both sides.", category: "em" },
+            { question: "I often feel that I do not have a separate identity from my parents or partner.", opposite: "I have a separate identity from my parents and partner.", category: "em" },
+            { question: "I often feel as if my parents are living through me — I do not have a life of my own.", opposite: "My parents are living their lives — I am living my own, separate life.", category: "em" },
+            { question: "It is very difficult for me to maintain any distance from the people I am really close to; I have trouble keeping any separate sense of myself.", opposite: "It is normal for me to maintain some distance from the people I am really close to; I have no trouble keeping a separate sense of myself.", category: "em" },
+            { question: "I am so involved with my partner or parents that I do not really know who I am or what I want.", opposite: "I know who I am and what I want, my relationship with my partner or parents does not affect that.", category: "em" },
+            { question: "I have trouble separating my point of view or opinion from that of my parents or partner.", opposite: "I have no trouble separating my point of view or opinion from that of my parents or partner.", category: "em" },
+            { question: "I feel that I have no privacy when it comes to my parents or partner.", opposite: "I feel that I have appropriate privacy when it comes to my parents or partner.", category: "em" },
+            { question: "I feel that my parents would be hurt by me living away from them on my own.", opposite: "I feel that my parents would fine if I lived away from them on my own.", category: "em" },
+            { question: "I let other people have their way, because I fear what might happen.", opposite: "I tell other people what I want, negotiation is healthy.", category: "sb" },
+            { question: "I believe that if I do what I want, I am only asking for trouble.", opposite: "I believe that if I do what I want, that is a reasonable thing to do.", category: "sb" },
+            { question: "I have no choice but to give in to other peoples wishes, or else they will retaliate or reject me in some way.", opposite: "I do not have to give in to other peoples wishes, they will not retaliate or reject me in some way.", category: "sb" },
+            { question: "In relationships, I let the other person have the upper hand.", opposite: "In relationships, I do not let the other person have the upper hand.", category: "sb" },
+            { question: "I have let others make choices for me, so I really do not know what I want for myself.", opposite: "I have not let others make choices for me, I know what I want for myself.", category: "sb" },
+            { question: "I feel the major decisions in my life were not really my own.", opposite: "I feel the major decisions in my life were my own.", category: "sb" },
+            { question: "I worry about pleasing other people, so they will not reject me.", opposite: "I do not worry about pleasing other people, I do not worry they will reject me.", category: "sb" },
+            { question: "I have trouble demanding that my rights be respected and that my feelings be considered.", opposite: "I have no trouble demanding that my rights be respected and that my feelings be considered.", category: "sb" },
+            { question: "I get back at people in little ways instead of showing my anger directly.", opposite: "I am happy to show my anger directly, I do not try to get back at people in little ways.", category: "sb" },
+            { question: "I will go to greater lengths than most people to avoid confrontations.", opposite: "I do not try to avoid confrontations if they are appropriate.", category: "sb" },
+            { question: "I put others needs before my own, or else I feel guilty.", opposite: "I do not feel guilty to put my needs forward as important as other peoples.", category: "ss" },
+            { question: "I feel guilty when I let other people down or disappoint them.", opposite: "I tend not to feel guilty if I let other people down or disappoint them.", category: "ss" },
+            { question: "I give more to other people than I get back in return.", opposite: "I get more from other people than I give back in return.", category: "ss" },
+            { question: "I am the one who usually ends up taking care of the people I am close to.", opposite: "I not usually the one who ends up taking care of the people I am close to.", category: "ss" },
+            { question: "There is almost nothing I could not put up with if I loved someone.", opposite: "Even if I loved someone very much, there are limits to what I could put up with.", category: "ss" },
+            { question: "I am a good person because I think of others more than of myself.", opposite: "I am a good person because I take care of myself first, to let me then think of others.", category: "ss" },
+            { question: "At work, I am usually the one to volunteer to do extra tasks or to put in extra time.", opposite: "At work, I am seldom the one to volunteer to do extra tasks or to put in extra time.", category: "ss" },
+            { question: "No matter how busy I am, I can always find time for others.", opposite: "When I am very busy, I have no problem ignoring others problems until I have time.", category: "ss" },
+            { question: "I can get by on very little, because my needs are minimal.", opposite: "I have specific expectations and needs, my needs are appropriate.", category: "ss" },
+            { question: "I am only happy when those around me are happy.", opposite: "I can be happy even when those around me are not.", category: "ss" },
+            { question: "I am so busy doing for the people that I care about that I have little time for myself.", opposite: "I always make time for myself before also taking time to do things for the people that I care about.", category: "ss" },
+            { question: "I have always been the one who listens to everyone elses problems.", opposite: "I have not usually been the one who listens to everyone elses problems.", category: "ss" },
+            { question: "I am happier to give a present than to receive one.", opposite: "I am happier to receive a present than to give one.", category: "ss" },
+            { question: "Other people see me as doing too much for others and not enough for myself.", opposite: "Other people see me as doing too much for myself and not enough for others.", category: "ss" },
+            { question: "No matter how much I give, I feel it is never enough.", opposite: "I feel I give enough to others.", category: "ss" },
+            { question: "If I do what I want, I feel very uncomfortable.", opposite: "If I do what I want, I usually feel comfortable with my choices.", category: "ss" },
+            { question: "It is very difficult for me to ask others to take care of my needs.", opposite: "It is not difficult for me to ask others to take care of my needs.", category: "ss" },
+            { question: "I worry about losing control of my actions.", opposite: "I do not worry about losing control of my actions.", category: "ei" },
+            { question: "I worry that I might seriously physically or emotionally hurt someone if my anger gets out of control.", opposite: "I have self-control; I do not worry that I might hurt someone in any way even if I get very angry.", category: "ei" },
+            { question: "I must control how I feel and be careful in how I act, or something bad is likely to happen.", opposite: "I do not need to concentrate on controlling how I feel or act, I will not do something impetuous or bad.", category: "ei" },
+            { question: "A lot of anger and resentment builds up inside of me that I do not express.", opposite: "I do not tend to experience anger or resentment building up inside of me.", category: "ei" },
+            { question: "I am too self-conscious to show positive feelings to others (eg, being nice first, showing I care).", opposite: "I have no problem showing positive feelings to others (eg, being nice first, showing I care).", category: "ei" },
+            { question: "I find it embarrassing to express my feelings to others.", opposite: "I find it enjoyable to express my feelings to others.", category: "ei" },
+            { question: "I find it hard to be warm or to start fun conversations without thinking about it first.", opposite: "I find it easy to be warm or to start fun conversations without thinking about it first.", category: "ei" },
+            { question: "I control myself so much that people think I am unemotional.", opposite: "I do not have to try to control myself so much that people think I am unemotional.", category: "ei" },
+            { question: "People see me as uptight and think that I do not show my feelings.", opposite: "People do not see me as uptight and know I am happy to show my feelings.", category: "ei" },
+            { question: "I must be the best at most of what I do; I cannot accept second best.", opposite: "I am happy to do a reasonable job; I do not need to be best all the time.", category: "us" },
+            { question: "I strive to keep almost everything in perfect order.", opposite: "I am not a perfectionist", category: "us" },
+            { question: "I must look my best most of the time.", opposite: "I don't worry overmuch about my appearance.", category: "us" },
+            { question: "I try to do my best; I cannot settle for good enough.", opposite: "Good enough is sufficient", category: "us" },
+            { question: "I have so much to accomplish that there is almost no time to really relax.", opposite: "There is time for both relaxation and to accomplish my goals.", category: "us" },
+            { question: "Almost nothing I do is quite good enough; I can always do better.", opposite: "What I am doing is good enough; I can get better but I'm not obsessed with it.", category: "us" },
+            { question: "I must meet all my responsibilities.", opposite: "If I miss a few of my responsibilities, that is ok.", category: "us" },
+            { question: "I feel there is constant pressure for me to achieve and get things done.", opposite: "I do not feel pressure for me to achieve and get things done.", category: "us" },
+            { question: "My relationships suffer because I push myself so hard.", opposite: "I have a good balance between my relationships and my work.", category: "us" },
+            { question: "My health is suffering because I put myself under so much pressure to do well.", opposite: "I take care of my health first, even if this impact my ability to do other things.", category: "us" },
+            { question: "I often sacrifice pleasure and happiness to meet my own standards.", opposite: "My pleasure and happiness is important, even if standards slip a bit sometimes.", category: "us" },
+            { question: "When I make a mistake, I deserve strong criticism.", opposite: "When I make a mistake, I can learn from it and criticism is not useful.", category: "us" },
+            { question: "I cannot let myself off the hook easily or make excuses for my mistakes.", opposite: "I do not feel on the hook for my mistakes, there are often valid reasons for the failure.", category: "us" },
+            { question: "I am a very competitive person.", opposite: "I am not a very competitive person.", category: "us" },
+            { question: "I put a good deal of emphasis on money or status.", opposite: "I do not tend to put much emphasis on money or status.", category: "us" },
+            { question: "I have to be Number One, in terms of my performance.", opposite: "I do not have to be Number One, in terms of my performance.", category: "us" },
+            { question: "I have trouble accepting no for an answer when I want something from other people.", opposite: "I can accept no for an answer when I want something from other people.", category: "et" },
+            { question: "I often get angry or irritable if I cannot get what I want.", opposite: "I tend not to get angry or irritable if I cannot get what I want.", category: "et" },
+            { question: "I am special and should not have to accept many of the rules placed on other people.", opposite: "I am similar to everyone else and should therefore accept the rules placed on other people.", category: "et" },
+            { question: "I hate to be constrained or kept from doing what I want.", opposite: "It is reasonable for me to be constrained or kept from doing what I want when appropriate.", category: "et" },
+            { question: "I feel that I should not have to follow the normal conventions and rules that other people do.", opposite: "I should follow the normal conventions and rules that other people do.", category: "et" },
+            { question: "What I have to offer is usually of greater value than the contributions of others.", opposite: "What I have to offer is of no greater value than the contributions of others.", category: "et" },
+            { question: "I usually put my needs ahead of the needs of others.", opposite: "I try not to put my needs ahead of the needs of others.", category: "et" },
+            { question: "I find that I am so involved in my own plans and actions that I often do not have time to give to friends or family.", opposite: "I am not so involved in my own plans and actions that I cannot find time to give to friends or family.", category: "et" },
+            { question: "People tell me I am very controlling about how things are done.", opposite: "People do not find me to be very controlling about how things are done.", category: "et" },
+            { question: "I get irritated when people will not do what I ask of them.", opposite: "I can accept it when people will not do what I ask of them.", category: "et" },
+            { question: "I cannot tolerate other people telling me what to do.", opposite: "I do not mind other people telling me what to do.", category: "et" },
+            { question: "I have difficulty getting myself to stop drinking, overeating, or other problem behaviors.", opposite: "I have control over my drinking, eating, and other potentially problem behaviors.", category: "is" },
+            { question: "I cannot discipline myself to complete routine or boring tasks.", opposite: "I can discipline myself to complete routine or boring tasks.", category: "is" },
+            { question: "I tend to carry through on impulses and express emotions that get me into trouble or hurt other people.", opposite: "I do not carry through on impulses or express emotions that get me into trouble or hurt other people.", category: "is" },
+            { question: "If I cannot reach a goal, I become easily frustrated and give up.", opposite: "If I cannot reach a goal, I can persist and keep working toward it.", category: "is" },
+            { question: "I find it hard to put off what I want right now in order to get what I want in the future.", opposite: "I find it easy to put off what I want right now in order to get what I want in the future.", category: "is" },
+            { question: "Once I start to feel angry, I usually just cannot control it.", opposite: "Once I start to feel angry, I can usually control it.", category: "is" },
+            { question: "I tend to overdo things, even though I know they are bad for me.", opposite: "I do not overdo things, I know when things are bad for me and I stop.", category: "is" },
+            { question: "I get bored very easily.", opposite: "I do not get bored very easily.", category: "is" },
+            { question: "When tasks become difficult, I usually stop and cannot complete them.", opposite: "When tasks become difficult, I press on until I complete them.", category: "is" },
+            { question: "I cannot concentrate on anything for too long.", opposite: "I can concentrate for a fair period on any task.", category: "is" },
+            { question: "I cannot force myself to do things I do not enjoy, even when I know it is for my own good.", opposite: "I can force myself to do things I do not enjoy, when I know it is for my own good.", category: "is" },
+            { question: "I lose my temper at the slightest offense.", opposite: "I have control of my temper, slight offenses do not bother me.", category: "is" },
+            { question: "I have rarely been able to stick to my resolutions.", opposite: "I have usually been able to stick to my resolutions.", category: "is" },
+            { question: "I usually cannot hold back from showing people how I feel, no matter what the cost may be.", opposite: "I usually can hold back from showing people how I feel when appropriate to do so.", category: "is" },
+            { question: "I often do things without thinking that I later regret.", opposite: "I seldom do things without thinking that I later regret.", category: "is" },
+            { question: "It is important to me to be liked by almost everyone I know.", opposite: "It is not that important to me to be liked by almost everyone I know.", category: "as" },
+            { question: "I change myself depending on the people I am with, so they will like me more.", opposite: "I do not change myself depending on the people I am with, people should like me as I am.", category: "as" },
+            { question: "I try hard to fit in.", opposite: "I do not try to fit in, I am who I am.", category: "as" },
+            { question: "My feelings about myself are based mostly on how other people view me.", opposite: "My feelings about myself are not based on how other people view me.", category: "as" },
+            { question: "Having money and knowing important people make me feel worthwhile.", opposite: "Having money and knowing important people is not a big part of making me feel worthwhile.", category: "as" },
+            { question: "I spend a lot of time on my physical appearance so people value me.", opposite: "I do not spend a lot of time on my physical appearance to try to get people value me more.", category: "as" },
+            { question: "My successes are most valuable to me when other people notice them.", opposite: "My successes are valuable to me whether or not other people notice them.", category: "as" },
+            { question: "I am so focused on fitting in that sometimes I do not know who I am.", opposite: "I am never so focused on fitting in that I do not know who I am.", category: "as" },
+            { question: "When setting my own goals, I usually thinking about how others will view them.", opposite: "When setting my own goals, I seldom think about how others will view them.", category: "as" },
+            { question: "When I look back at my life decisions, I see that getting other peoples approval was an important part of the decision.", opposite: "When I look back at my life decisions, I see that getting other peoples approval was not part of the decision.", category: "as" },
+            { question: "Even if I do not like someone, I still want him or her to like me.", opposite: "If I do not like someone, I do not care if they like me or not.", category: "as" },
+            { question: "Unless I get a lot of attention from others, I feel less important.", opposite: "I do not feel less important if I get less attention from others.", category: "as" },
+            { question: "When I am introduced, or make remarks at a meeting, I enjoy the respect and admiration that follows.", opposite: "When I am introduced, or make remarks at a meeting, the respect and admiration that follows is unimportant to me.", category: "as" },
+            { question: "Lots of praise and compliments make me feel like a worthwhile person.", opposite: "Lots of praise and compliments have little impact on how I feel about myself.", category: "as" },
+            { question: "Even when things seem to be going well, I feel that it is only temporary.", opposite: "When things seem to be going well, I feel that it is part of building something lasting.", category: "np" },
+            { question: "If something good happens, I worry that something bad is likely to follow.", opposite: "If something good happens, I do not worry that something bad is likely to follow.", category: "np" },
+            { question: "You cannot be too careful; something will almost always go wrong.", opposite: "In any project something will almost always go wrong, you can fix it so don't worry.", category: "np" },
+            { question: "No matter how hard I work, I worry that I could lose all my money.", opposite: "The money I have worked for is secure and I will not lose it.", category: "np" },
+            { question: "I worry that a wrong decision could lead to disaster.", opposite: "I will make some wrong decisions but they are not a disaster and can be changed.", category: "np" },
+            { question: "I can obsess over minor decisions, because making a mistake seems so serious.", opposite: "I do not obsess over minor decisions, any mistake can be easily fixed.", category: "np" },
+            { question: "It is better assuming that things will not work out for me, that way I do not feel disappointed if things go wrong.", opposite: "It is better assuming that things will work out for me, if things go wrong I can fix them and it will work in the end.", category: "np" },
+            { question: "I focus more on the negative aspects of life and of events than on the positive.", opposite: "I focus more on the positive aspects of life and of events than on the negative.", category: "np" },
+            { question: "I tend to be pessimistic.", opposite: "I tend to be optimistic.", category: "np" },
+            { question: "People close to me consider me a worrier.", opposite: "People close to me do not consider me a worrier.", category: "np" },
+            { question: "If people get too enthusiastic about something, I become uncomfortable and feel like warning them of what could go wrong.", opposite: "If people get enthusiastic about something, I enjoy it and join in on their enthusiasm.", category: "np" },
+            { question: "If I make a mistake, I deserve to be punished.", opposite: "If I make a mistake, I deserve to be given a second chance.", category: "pu" },
+            { question: "If I do not try my hardest, I should expect to lose out.", opposite: "If I do not try my hardest, I should expect to still do ok.", category: "pu" },
+            { question: "There is no excuse if I make a mistake.", opposite: "Everyone makes a mistakes. If I make one that’s ok.", category: "pu" },
+            { question: "People who do not pull their own weight should get punished in some way.", opposite: "People who do not pull their own weight should be understood and supported to do better.", category: "pu" },
+            { question: "Usually I do not accept the excuses other people make. They are just not willing to accept responsibility and suffer what happens next.", opposite: "I usually accept the excuses other people make, their reasons are often good and people mostly want to do their best.", category: "pu" },
+            { question: "If I do not do the job, I should suffer whatever happens next.", opposite: "If I do not do the job, I should be supported to do the job better, not punished.", category: "pu" },
+            { question: "I often think about my mistakes and feel angry with myself.", opposite: "I do not usually think about my mistakes, if I do it is with curiosity and to learn.", category: "pu" },
+            { question: "When people do something bad, I have trouble applying the phrase, Forgive and forget.", opposite: "When people do something bad, I am happy to say, Forgive and forget.", category: "pu" },
+            { question: "I hold grudges, even after someone has apologized.", opposite: "When someone has apologized, I do not hold a grudge.", category: "pu" },
+            { question: "I get upset when I think someone has been let off the hook too easily.", opposite: "If I think someone has been let off the hook too easily, I don't worry about it.", category: "pu" },
+            { question: "I get angry when people make excuses for themselves, or blame other people for their problems.", opposite: "When people make excuses for themselves or blame other people for their problems I am sympathetic.", category: "pu" },
+            { question: "It does not matter why I make a mistake; when I do something wrong, I should pay the price.", opposite: "When I make a mistake it matters why; when I do something wrong responsibility should be shared.", category: "pu" },
+            { question: "I beat-up on myself a lot for things I screw up.", opposite: "I do not beat-up on myself for things I screw up.", category: "pu" },
+            { question: "I am a bad person who deserves to be punished.", opposite: "I am a not bad person and do not deserve to be punished.", category: "pu" }
+        ];
+
+        const CATEGORIES = [
+            { group: "DAR", category: "ds", descriptor: "I tend to hide the real me", total: 15 },
+            { group: "DAR", category: "ed", descriptor: "I want to be wanted", total: 9 },
+            { group: "DAR", category: "ei", descriptor: "My feelings are dangerous", total: 9 },
+            { group: "DAR", category: "ma", descriptor: "Trusting people is full of risk", total: 17 },
+            { group: "DAR", category: "si", descriptor: "I often feel on the outside", total: 10 },
+            { group: "ERS", category: "as", descriptor: "Being liked is extremely important", total: 14 },
+            { group: "ERS", category: "np", descriptor: "Success is short and temporary", total: 11 },
+            { group: "ERS", category: "pu", descriptor: "Forgiveness is weak, consequences must follow", total: 14 },
+            { group: "ERS", category: "ss", descriptor: "My time and feelings matter less", total: 17 },
+            { group: "ERS", category: "us", descriptor: "Only perfection is good enough", total: 16 },
+            { group: "IAP", category: "ab", descriptor: "I'm often left out or let down", total: 17 },
+            { group: "IAP", category: "di", descriptor: "I am very dependent on others", total: 15 },
+            { group: "IAP", category: "em", descriptor: "I'm very bound up in others lives", total: 11 },
+            { group: "IAP", category: "fa", descriptor: "I fail much more than I succeed", total: 9 },
+            { group: "IAP", category: "sb", descriptor: "Others have more power than I do", total: 10 },
+            { group: "IAP", category: "vh", descriptor: "Disaster is just around the corner", total: 12 },
+            { group: "IL", category: "et", descriptor: "I know best so just do it", total: 11 },
+            { group: "IL", category: "is", descriptor: "What I want right now takes over", total: 15 }
+        ];
+
+        function baseToBigInt(str, base, digits) {
+            let n = 0n;
+            for (let char of str) {
+                let val = digits.indexOf(char);
+                if (val < 0) return null;
+                n = n * base + BigInt(val);
+            }
+            return n;
+        }
+
+        function decodeSurvey() {
+            let input = document.getElementById('input58al').value;
+            // Remove invalid characters
+            let invalidChars = input.split('').filter(char => !DIGITS.includes(char));
+            let cleaned = input.split('').filter(char => DIGITS.includes(char)).join('');
+            // Take last 64 characters if overlong
+            if (cleaned.length > 64) cleaned = cleaned.slice(-64);
+            if (cleaned.length !== 64) {
+                alert(`Input must be exactly 64 characters after removing invalid characters (${invalidChars.join(', ') || 'none'} removed, got ${cleaned.length} characters).`);
+                return;
+            }
+            // Validate checksum
+            let sum = 0n;
+            for (let i = 0; i < 63; i++) sum += BigInt(DIGITS.indexOf(cleaned[i]));
+            if (sum % BASE !== BigInt(DIGITS.indexOf(cleaned[63]))) {
+                alert('Checksum invalid.');
+                return;
+            }
+            // Decode 63 digits to base-3
+            let N = baseToBigInt(cleaned.slice(0, 63), BASE, DIGITS);
+            if (N === null) {
+                alert('Invalid base-58 encoding.');
+                return;
+            }
+            let decoded = [];
+            for (let i = 0; i < SURVEY_LENGTH; i++) {
+                decoded.push(Number(N % 3n) + 1);
+                N = N / 3n;
+            }
+            if (N !== 0n) {
+                alert('Decode overflow.');
+                return;
+            }
+            decoded = decoded.reverse();
+
+            // Organize responses by group and category
+            let output = '';
+            let questionIndex = 0;
+            const groups = {};
+            CATEGORIES.forEach(cat => {
+                if (!groups[cat.group]) groups[cat.group] = [];
+                groups[cat.group].push(cat);
+            });
+
+            for (let group in groups) {
+                output += `<div class="group"><strong>Group: ${group}</strong></div>`;
+                groups[group].forEach(cat => {
+                    output += `<div class="category"><strong>Category: ${cat.category} - ${cat.descriptor} (${cat.total} questions)</strong><br>`;
+                    for (let i = 0; i < cat.total; i++) {
+                        const q = QUESTIONS[questionIndex];
+                        const response = decoded[questionIndex];
+                        const responseText = response === 1 ? q.question : response === 3 ? q.opposite : 'Neutral';
+                        output += `${q.question} | Response: ${responseText} (${response})<br>`;
+                        questionIndex++;
+                    }
+                    output += '</div>';
+                });
+            }
+
+            document.getElementById('decodedOutput').innerHTML = output;
+        }
+    </script>
+</body>
+</html>
