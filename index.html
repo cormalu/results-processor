@@ -17,12 +17,15 @@
         .category {
             margin-left: 20px;
         }
+        .barchart {
+            margin-bottom: 20px;
+        }
     </style>
 </head>
 <body>
     <h1>Survey Decoder (58al)</h1>
-    <label for="input58al">Input 64-char 58al (may include spaces, periods, etc.):</label><br>
-    <textarea id="input58al" rows="4" cols="66"></textarea><br>
+    <label for="input58al">Input 93-char 58al (may include spaces, periods, etc.):</label><br>
+    <textarea id="input58al" rows="4" cols="95"></textarea><br>
     <button onclick="decodeSurvey()">Decode</button><br>
     <div id="decodedOutput"></div>
 
@@ -304,38 +307,90 @@
             // Remove invalid characters
             let invalidChars = input.split('').filter(char => !DIGITS.includes(char));
             let cleaned = input.split('').filter(char => DIGITS.includes(char)).join('');
-            // Take last 64 characters if overlong
-            if (cleaned.length > 64) cleaned = cleaned.slice(-64);
-            if (cleaned.length !== 64) {
-                alert(`Input must be exactly 64 characters after removing invalid characters (${invalidChars.join(', ') || 'none'} removed, got ${cleaned.length} characters).`);
+            // Take last 93 characters if overlong
+            if (cleaned.length > 93) cleaned = cleaned.slice(-93);
+            if (cleaned.length !== 93) {
+                alert(`Input must be exactly 93 characters after removing invalid characters (${invalidChars.join(', ') || 'none'} removed, got ${cleaned.length} characters).`);
                 return;
             }
             // Validate checksum
             let sum = 0n;
-            for (let i = 0; i < 63; i++) sum += BigInt(DIGITS.indexOf(cleaned[i]));
-            if (sum % BASE !== BigInt(DIGITS.indexOf(cleaned[63]))) {
+            for (let i = 0; i < 92; i++) sum += BigInt(DIGITS.indexOf(cleaned[i]));
+            if (sum % BASE !== BigInt(DIGITS.indexOf(cleaned[92]))) {
                 alert('Checksum invalid.');
                 return;
             }
-            // Decode 63 digits to base-3
-            let N = baseToBigInt(cleaned.slice(0, 63), BASE, DIGITS);
+            // Decode 92 digits to base-5
+            let N = baseToBigInt(cleaned.slice(0, 92), BASE, DIGITS);
             if (N === null) {
                 alert('Invalid base-58 encoding.');
                 return;
             }
             let decoded = [];
             for (let i = 0; i < SURVEY_LENGTH; i++) {
-                decoded.push(Number(N % 3n) + 1);
-                N = N / 3n;
+                decoded.push(Number(N % 5n));
+                N = N / 5n;
             }
             if (N !== 0n) {
                 alert('Decode overflow.');
                 return;
             }
             decoded = decoded.reverse();
+// after decoded = decoded.reverse();
+let output = '';
+let categoryData = [];
+let qIndex = 0;
+CATEGORIES.forEach(cat => {
+    let sumHigh = 0;
+    for (let i = 0; i < cat.total; i++) {
+        let resp = decoded[qIndex + i];
+        if (resp >= 2) sumHigh += resp;
+    }
+    let fraction = sumHigh / (cat.total * 4);
+    let score = Math.round(fraction * 10);
+    categoryData.push({
+        group: cat.group,
+        category: cat.category,
+        descriptor: cat.descriptor,
+        score: score
+    });
+    qIndex += cat.total;
+});
+let maxDescLength = 0;
+categoryData.forEach(cd => {
+    if (cd.descriptor.length > maxDescLength) maxDescLength = cd.descriptor.length;
+});
 
+const groupColors = {
+    "DAR": "blue",
+    "ERS": "green",
+    "IAP": "red",
+    "IL": "orange"
+};
+
+const groupsData = {};
+categoryData.forEach(cd => {
+    if (!groupsData[cd.group]) groupsData[cd.group] = [];
+    groupsData[cd.group].push(cd);
+});
+
+for (let g in groupsData) {
+    groupsData[g].sort((a, b) => b.score - a.score);
+}
+
+output += '<div class="barchart">';
+const groupOrder = ["DAR", "ERS", "IAP", "IL"];
+groupOrder.forEach(g => {
+    groupsData[g].forEach(cd => {
+        let bar = '*'.repeat(cd.score);
+        let padding = ' '.repeat(maxDescLength - cd.descriptor.length);
+        output += `${cd.descriptor}${padding} : <span style="color: ${groupColors[g]};">${bar}</span><br>`;
+    });
+    output += '<br>';
+});
+output += '</div>';
             // Organize responses by group and category
-            let output = '';
+
             let questionIndex = 0;
             const groups = {};
             CATEGORIES.forEach(cat => {
@@ -346,13 +401,28 @@
             for (let group in groups) {
                 output += `<div class="group"><strong>Group: ${group}</strong></div>`;
                 groups[group].forEach(cat => {
-                    output += `<div class="category"><strong>Category: ${cat.category} - ${cat.descriptor} (${cat.total} questions)</strong><br>`;
+                    let categoryResponses = [];
+                    let sumHigh = 0;
                     for (let i = 0; i < cat.total; i++) {
                         const q = QUESTIONS[questionIndex];
                         const response = decoded[questionIndex];
-                        const responseText = response === 1 ? q.question : response === 3 ? q.opposite : 'Neutral';
-                        output += `${q.question} | Response: ${responseText} (${response})<br>`;
+                        categoryResponses.push({q, response});
+                        if (response >= 2) sumHigh += response;
                         questionIndex++;
+                    }
+                    let score = (sumHigh / (cat.total * 4)) * 10;
+                    let roundedScore = Math.round(score);
+                    output += `<div class="category"><strong>Category: ${cat.category} - ${cat.descriptor} - ${roundedScore} (${cat.total} questions)</strong><br>`;
+                    for (let res of categoryResponses) {
+                        const q = res.q;
+                        const response = res.response;
+                        let responseText = '';
+                        if (response === 0) responseText = 'Strongly ' + q.opposite;
+                        else if (response === 1) responseText = 'Somewhat ' + q.opposite;
+                        else if (response === 2) responseText = 'Neutral';
+                        else if (response === 3) responseText = 'Somewhat ' + q.question;
+                        else if (response === 4) responseText = 'Strongly ' + q.question;
+                        output += `${q.question} | Response: ${responseText} (${response})<br>`;
                     }
                     output += '</div>';
                 });
